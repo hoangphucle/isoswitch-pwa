@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from "react";
 import supabase from "../../lib/supabase";
 import { insertComment } from "../../services/deviceActions";
+import { useOnlineStatus } from "../../hooks/useOnlineStatus";
+import {
+  loadCommentsCache,
+  mergeCommentCache,
+  saveCommentsCache,
+} from "../../utils/commentCache";
 import { commentBubble, textareaStyle, btnBlue } from "./styles";
 
 function matchesDevice(comment, device) {
@@ -20,29 +26,50 @@ export default function DeviceCommentsSection({
   const [showComments, setShowComments] = useState(false);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [commentsFromCache, setCommentsFromCache] = useState(false);
+  const [commentsLastSyncedAt, setCommentsLastSyncedAt] = useState(null);
+  const isOnline = useOnlineStatus();
+
+  function applyCachedComments(snapshot) {
+    const cachedComments = snapshot?.comments || [];
+    setComments(cachedComments.filter((c) => matchesDevice(c, device)));
+    setCommentsFromCache(true);
+    setCommentsLastSyncedAt(snapshot?.updatedAt || null);
+  }
 
   async function loadComments() {
     const mc = (device?.mc || "").trim();
     if (!mc) return;
 
-    const { data, error } = await supabase
-      .from("device_comments")
-      .select("*")
-      .eq("device_mc", mc)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      console.error("[comments]", error.message);
-      setComments([]);
+    if (!navigator.onLine) {
+      applyCachedComments(await loadCommentsCache(mc));
       return;
     }
 
-    setComments((data || []).filter((c) => matchesDevice(c, device)));
+    try {
+      const { data, error } = await supabase
+        .from("device_comments")
+        .select("*")
+        .eq("device_mc", mc)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const snapshot = await saveCommentsCache(mc, data || []);
+      setComments((data || []).filter((c) => matchesDevice(c, device)));
+      setCommentsFromCache(false);
+      setCommentsLastSyncedAt(snapshot?.updatedAt || Date.now());
+    } catch (error) {
+      console.error("[comments]", error.message || error);
+      applyCachedComments(await loadCommentsCache(mc));
+    }
   }
 
   useEffect(() => {
     if (!device?.mc) {
       setComments([]);
+      setCommentsFromCache(false);
+      setCommentsLastSyncedAt(null);
       return;
     }
 
@@ -60,6 +87,7 @@ export default function DeviceCommentsSection({
         },
         async (payload) => {
           const row = payload.new || payload.old;
+          await mergeCommentCache(device.mc, payload);
           if (row && matchesDevice(row, device)) {
             await loadComments();
           }
@@ -73,6 +101,11 @@ export default function DeviceCommentsSection({
   }, [device?.mc, device?.kks]);
 
   async function handleAddComment() {
+    if (!isOnline) {
+      alert("Cần có mạng để lưu ghi chú");
+      return;
+    }
+
     if (!user) {
       onRequireLogin();
       return;
@@ -138,6 +171,21 @@ export default function DeviceCommentsSection({
         </div>
       )}
 
+      {commentsFromCache && (
+        <div style={{ opacity: 0.75, fontSize: 12, marginBottom: 12 }}>
+          Đang dùng ghi chú ngoại tuyến
+          {commentsLastSyncedAt && (
+            <>
+              <br />
+              Thời gian đồng bộ ghi chú cuối cùng:{" "}
+              {new Date(commentsLastSyncedAt).toLocaleString("vi-VN", {
+                hour12: false,
+              })}
+            </>
+          )}
+        </div>
+      )}
+
       {showComments &&
         comments.map((c) => (
           <div key={c.id} style={commentBubble}>
@@ -166,10 +214,14 @@ export default function DeviceCommentsSection({
       <button
         type="button"
         onClick={handleAddComment}
-        disabled={saving}
+        disabled={saving || !isOnline}
         style={btnBlue}
       >
-        {saving ? "Đang lưu..." : "Lưu ghi chú"}
+        {saving
+          ? "Đang lưu..."
+          : isOnline
+            ? "Lưu ghi chú"
+            : "Cần có mạng để lưu ghi chú"}
       </button>
     </>
   );
