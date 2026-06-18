@@ -12,4 +12,13 @@ npm run dev -- --host
 //
 
 npm run dev
+
 npm run build
+
+git status
+
+git add .
+git commit -m "mo ta thay doi"
+
+git push origin main
+

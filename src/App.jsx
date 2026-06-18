@@ -188,7 +188,7 @@ export default function App({ onPwaUpdateReady, onApplyPwaUpdate }) {
       </div>
 
       <footer style={footerStyle}>
-        Designed By PhucLH PX VH2 V3.4
+        Designed By PhucLH PX VH2 V3.5
         <br />
         Công ty Nhiệt điện Duyên Hải
       </footer>
