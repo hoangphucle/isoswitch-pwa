@@ -1,170 +1,416 @@
-/* src/components/Button.css — UPDATED
-   - Added CSS variables for easy tuning
-   - Ensured children inherit border-radius
-   - Made CI buttons smaller by default via variables
-   - Kept ripple animation
-   - Mobile-friendly tweaks
-   - Remove debug !important usage
-*/
-
 :root {
-  /* tweak these values to change look globally */
-  --btn-radius: 45px;          /* border radius for main buttons */
-  --btn-max-width: 200px;      /* max width for mode buttons */
-  --btn-min-vw: 64vw;          /* relative width on small screens */
-
-  --ci-btn-max: 150px;   /* nhỏ hơn */
-  --ci-btn-vw: 40vw;
-  --ci-icon-size: 60px;      /* default CI icon size */
-
-  --icon-min: 44px;            /* mode icon min */
-  --icon-max: 72px;            /* mode icon max */
-
-  --bg-card: #2c2c2e;
-  --border: rgba(255,255,255,0.06);
-  --accent-a: #0a84ff;
-  --accent-b: #5ac8fa;
-  --text: #fff;
+  --surface: #fbfaf6;
+  --surface-soft: #f5f7f2;
+  --border: #d6dfdc;
+  --accent-a: #1d4ed8;
+  --accent-b: #0f766e;
+  --text: #0f172a;
+  --muted: #64748b;
 }
 
-/* RIPPLE */
 .ripple {
   position: absolute;
   border-radius: 50%;
   transform: scale(0);
   animation: ripple 600ms linear;
-  background: rgba(255,255,255,0.14);
+  background: rgba(29, 78, 216, 0.14);
   pointer-events: none;
-  will-change: transform, opacity;
-  mix-blend-mode: screen;
 }
-@keyframes ripple { to { transform: scale(2.5); opacity: 0; } }
 
-/* base button: square card look */
+@keyframes ripple {
+  to {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
 .mode-btn {
   position: relative;
-  display: block;
-
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  border-radius: var(--btn-radius);
-
-  cursor: pointer;
   overflow: hidden;
-
-  /* ❗ FIX QUAN TRỌNG */
-  width: 100%;          /* thay vì min(...) */
-  max-width: 220px;     /* giới hạn để không phình */
-
-  aspect-ratio: 1 / 1;
-  margin: 0 auto;
-
-  transition: transform .14s ease, box-shadow .14s ease, background .16s ease;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.28);
-
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fbfaf6 0%, #f1f5ef 100%);
+  color: var(--text);
+  min-height: 190px;
+  width: 100%;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease, border .18s ease;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, .08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
 }
-.mode-btn:hover { transform: translateY(-4px); box-shadow: 0 10px 26px rgba(0,0,0,0.32); }
+
+.mode-btn:hover {
+  transform: translateY(-2px);
+  border-color: #93c5fd;
+  box-shadow: 0 20px 42px rgba(29, 78, 216, .13);
+}
+
 .mode-btn:active {
-  transform: scale(0.97);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.35);
-}
-.mode-btn:focus { outline: 3px solid rgba(10,132,255,0.12); outline-offset: 4px; box-shadow: 0 10px 30px rgba(10,132,255,0.08); }
-
-/* ensure children don't overflow and inherit radius */
-.mode-btn > *,
-.ci-btn > * {
-  border-radius: inherit;
+  transform: scale(.985);
 }
 
-/* inner layout (icon above, label below) */
+.mode-btn:focus-visible {
+  outline: 3px solid rgba(29, 78, 216, .18);
+  outline-offset: 4px;
+}
+
 .mode-btn__inner {
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
+  gap: 14px;
+  padding: 8px;
   box-sizing: border-box;
 }
 
-/* icon sizing: responsive with clamp */
 .mode-btn__icon {
-  display: block;
-  width: clamp(var(--icon-min), 20%, var(--icon-max));
-  height: auto;
+  width: 76px;
+  height: 76px;
   object-fit: contain;
-  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
+  filter: drop-shadow(0 10px 16px rgba(29, 78, 216, .16));
 }
-.mode-btn__icon.big { width: clamp(56px, 26%, 88px); }
 
-/* label */
+.mode-btn__icon.big {
+  width: clamp(62px, 24%, 86px);
+}
+
 .mode-btn__label {
-  font-size: clamp(14px, 2.2vw, 16px);
-  font-weight: 800;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.35;
   text-align: center;
   color: var(--text);
-  line-height: 1.05;
 }
-.mode-btn__label.big-text { font-size: clamp(15px, 2.6vw, 18px); }
 
-/* grid for main mode */
-.mode-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+.mode-btn__label.big-text {
+  font-size: 18px;
+}
+
+.mode-btn--active {
+  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 18px 44px rgba(29, 78, 216, .18);
+}
+
+.mode-btn--active .mode-btn__label {
+  color: #fff;
+}
+
+/* —— App header —— */
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(250, 249, 243, 0.94);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+}
+
+.app-header__brand {
+  display: flex;
+  align-items: center;
   gap: 14px;
-  max-width: 480px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.app-header__logo {
+  width: 76px;
+  height: auto;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 8px 14px rgba(59, 130, 246, 0.16));
+}
+
+.app-header__titles {
+  min-width: 0;
+}
+
+.app-header__subtitle {
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.app-header__mini {
+  margin-top: 5px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.app-header__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 0 1 auto;
+}
+
+.app-header__account {
+  position: relative;
+  min-width: 0;
+}
+
+.app-header__account-wrap {
+  position: relative;
+}
+
+.app-header__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.app-header__btn--login {
+  background: #1d4ed8;
+  color: #fff;
+  box-shadow: 0 10px 18px rgba(29, 78, 216, 0.18);
+}
+
+.app-header__btn--user {
+  background: #0f766e;
+  color: #fff;
+  box-shadow: 0 10px 18px rgba(15, 118, 110, 0.16);
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.app-header__user-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-header__username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 9rem;
+}
+
+.app-header__admin-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  background: #fef3c7;
+  color: #92400e;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-weight: 800;
+}
+
+.app-header__caret {
+  flex-shrink: 0;
+  opacity: 0.9;
+  font-size: 12px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: #f8faf8;
+  border: 1px solid #d6dfdc;
+  color: #334155;
+  font-weight: 700;
+  font-size: 12px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  flex-shrink: 0;
+}
+
+.status-pill__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-pill__dot--online {
+  background: #10b981;
+  box-shadow: 0 0 10px #10b981;
+}
+
+.status-pill__dot--offline {
+  background: #ef4444;
+  box-shadow: 0 0 10px #ef4444;
+}
+
+.status-pill__text {
+  letter-spacing: 0.02em;
+}
+
+.pwa-update-banner {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 720px;
   margin: 0 auto;
+  padding: 12px 14px;
+  border: 1px solid rgba(147, 197, 253, 0.42);
+  border-radius: 14px;
+  background: #f8fbff;
+  color: #0f172a;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22);
 }
 
-/* CI styles */
-.ci-grid { display: grid; gap: 18px; grid-template-columns: repeat(3, minmax(0,1fr)); justify-items: center; align-items: stretch; width: 100%; max-width: 980px; margin: 0 auto; padding: 6px; }
-@media (max-width: 720px) { .ci-grid { grid-template-columns: 1fr; gap: 14px; } }
-
-/* ci button tweaks (use vars for easy tweak) */
-.ci-btn {
-  width: min(var(--ci-btn-vw), var(--ci-btn-max));
-  aspect-ratio: 1 / 1;
-  border-radius: calc(var(--btn-radius) - 6px);
-  padding: 10px;
+.pwa-update-banner__text {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
 }
 
-/* fallback circular icon */
-.ci-icon { width: 78px; height: 78px; border-radius: 50%; background: rgba(255,255,255,0.03); display:flex; align-items:center; justify-content:center; box-shadow: 0 8px 18px rgba(0,0,0,0.32); }
-.ci-letter { font-weight: 900; color: var(--text); font-size: 22px; letter-spacing: 0.6px; }
+.pwa-update-banner__button {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 999px;
+  padding: 10px 14px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 18px rgba(29, 78, 216, 0.18);
+}
 
-/* icon size for CI buttons */
-.ci-btn .mode-btn__icon,
-.ci-icon-img { width: var(--ci-icon-size); height: var(--ci-icon-size); object-fit: contain; display: block; }
-.ci-btn .mode-btn__label { font-size: 14px; font-weight: 800; margin-top: 8px; color: var(--text); }
+.pwa-update-banner__button:disabled {
+  cursor: wait;
+  opacity: 0.78;
+}
 
-/* active state */
-.mode-btn--active { background: linear-gradient(135deg, var(--accent-a), var(--accent-b)); border: none; box-shadow: 0 18px 44px rgba(10,132,255,0.16); transform: translateY(-2px); }
-.mode-btn--active .mode-btn__icon { filter: drop-shadow(0 10px 30px rgba(10,132,255,0.12)); }
+.empty-state {
+  color: #64748b;
+  text-align: left;
+  background: #fbfaf6;
+  border: 1px dashed #c9d4d0;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
 
-/* small-screen tweaks */
-@media (max-width: 420px) {
-  .ci-btn { 
-    width: min(var(--ci-btn-vw), var(--ci-btn-max));
-    border-radius: calc(var(--btn-radius) - 6px);
+.ci-list-row {
+  padding: 14px 16px;
+  border: 1px solid #d6dfdc;
+  border-radius: 12px;
+  cursor: pointer;
+  margin-bottom: 10px;
+  background: #fbfaf6;
+  color: #0f172a;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .05);
+}
+
+.ci-list-row:hover {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+
+@media (max-width: 720px) {
+  .mode-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .mode-btn {
+    min-height: 156px;
+    border-radius: 16px;
+  }
+
+  .mode-btn__label.big-text {
+    font-size: 16px;
+  }
+
+  .app-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  .app-header__brand {
+    flex: none;
+    width: 100%;
+  }
+
+  .app-header__logo {
+    width: 64px;
+  }
+
+  .app-header__subtitle {
+    font-size: 12px;
+  }
+
+  .app-header__mini {
+    font-size: 11px;
+  }
+
+  .app-header__toolbar {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e8f0;
+  }
+
+  .app-header__account {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .app-header__btn {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 13px;
+  }
+
+  .app-header__username {
+    max-width: 6.5rem;
+  }
+
+  .status-pill {
+    padding: 10px 12px;
+    font-size: 11px;
   }
 }
 
+@media (max-width: 380px) {
+  .app-header__admin-badge {
+    display: none;
+  }
 
-/* utility */
-.mode-btn__label.uppercase { text-transform: uppercase; }
-
-/* ensure children inherit radius (debug safe) */
-.mode-btn, .ci-btn { overflow: hidden; }
-.mode-btn > *, .ci-btn > * { border-radius: inherit; }
-.mode-btn, .ci-btn { border-radius: 35px ; overflow: hidden ; }
-.mode-btn > *, .ci-btn > * { border-radius: inherit; }
-/* FIX: đảm bảo CI dùng đúng kích thước biến */
-@media (max-width: 220px) {
-  .ci-btn { 
-    width: min(var(--ci-btn-vw), var(--ci-btn-max));
-    border-radius: calc(var(--btn-radius) - 6px);
+  .app-header__username {
+    max-width: 5rem;
   }
 }

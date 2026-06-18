@@ -1,14 +1,44 @@
-﻿import React from "react"
-import { createRoot } from "react-dom/client"
-import App from "./App"
-import "./styles.css"
+﻿import React from "react";
+import { createRoot } from "react-dom/client";
+import { registerSW } from "virtual:pwa-register";
+import App from "./App";
+import "./styles.css";
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js")
-      .then(reg => console.log("SW registered", reg))
-      .catch(err => console.log("SW register failed", err))
-  })
-}
+let pwaUpdateAvailable = false;
+let showPwaUpdate;
 
-createRoot(document.getElementById("root")).render(<App />)
+const notifyPwaUpdate = () => {
+  pwaUpdateAvailable = true;
+  showPwaUpdate?.();
+};
+
+const updateSW = registerSW({
+  onNeedRefresh() {
+    notifyPwaUpdate();
+  },
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+
+    window.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        registration.update();
+      }
+    });
+
+    window.addEventListener("online", () => {
+      registration.update();
+    });
+  },
+});
+
+createRoot(document.getElementById("root")).render(
+  <App
+    onPwaUpdateReady={(showUpdate) => {
+      showPwaUpdate = showUpdate;
+      if (pwaUpdateAvailable) {
+        showPwaUpdate();
+      }
+    }}
+    onApplyPwaUpdate={() => updateSW(true)}
+  />,
+);

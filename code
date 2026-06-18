@@ -1,0 +1,15 @@
+cd ~/projects/isoswitch-pwa
+
+cd ~/projects/"DATA BASE"/DB_02
+
+cd ~/projects/isoswitch-pwa
+
+vercel login
+
+vercel --prod
+
+npm run dev -- --host
+//
+
+npm run dev
+npm run build
