@@ -74,6 +74,15 @@ const originCables = [
   { id: "origin-5", cap: "33BKB1015B", source_mc: "33BKB02GH002", destination_kks: "33BKB02GH012" },
 ];
 const originCatalog = { equipment: originEquipment, cables: originCables, graph: buildSourceGraph(originCables) };
+const sourceFedLoadCables = [
+  ...originCables,
+  { id: "load-1", cap: "33HNC1010", source_mc: "33BKB02GH012", destination_kks: "33HNC31AN002" },
+];
+const sourceFedLoadCatalog = {
+  equipment: [...originEquipment, { kks: "33HNC31AN002", name_vi: "Phụ tải HNC" }],
+  cables: sourceFedLoadCables,
+  graph: buildSourceGraph(sourceFedLoadCables),
+};
 const powerEquipment = [
   { kks: "33MAV61AN001", name_vi: "Bo tach", p: 3.7, detail_info: "Io=0.3pu" },
 ];
@@ -116,30 +125,30 @@ describe("buildSearchResult", () => {
     assert.equal(r.selectedDevice?.kks, "33LAB81AA201");
   });
 
-  it("normal exact KKS returns equipment and its connected graph", () => {
+  it("does not open a source graph for a non-33BKB equipment KKS", () => {
     const r = buildSearchResult({ q: "CAB-A", type: "device", devices: [], ciData, ciMap, catalog });
     assert.equal(r.results.length, 1);
-    assert.equal(r.results[0]._catalogType, "cabinet");
+    assert.equal(r.results[0]._catalogType, "kks");
     assert.deepEqual(r.results[0].caps, ["C1", "C3"]);
     assert.equal(r.results[0].mc, "—");
     assert.equal(r.results[0].mc_source_unknown, true);
-    assert.deepEqual(new Set(r.results[0]._cables.map((c) => c.cap)), new Set(["C1", "C2", "C3"]));
-    assert.ok(r.results[0]._diagram);
+    assert.deepEqual(r.results[0]._cables, []);
+    assert.equal(r.results[0]._diagram, null);
     assert.equal(r.searchMode, "exact_kks");
   });
 
-  it("3BKB exact KKS returns the bounded related graph", () => {
+  it("requires the 33BKB prefix before opening a cabinet graph", () => {
     const r = buildSearchResult({ q: "3BKB-CAB", type: "device", devices: [], ciData, ciMap, catalog });
-    assert.equal(r.results[0]._catalogType, "cabinet");
-    assert.deepEqual(new Set(r.results[0]._cables.map((c) => c.cap)), new Set(["C4", "C5"]));
+    assert.equal(r.results[0]._catalogType, "kks");
+    assert.equal(r.results[0]._diagram, null);
     assert.equal(r.searchMode, "exact_kks");
-    assert.equal(shouldShowCabinetDiagram({ searchMode: r.searchMode, result: r.results[0] }), true);
+    assert.equal(shouldShowCabinetDiagram({ searchMode: r.searchMode, result: r.results[0] }), false);
   });
 
-  it("shows a graph for a leaf node in the 3BKB family", () => {
+  it("does not open a graph for a non-33BKB leaf code", () => {
     const r = buildSearchResult({ q: "3BKB-LOAD", type: "device", devices: [], ciData, ciMap, catalog });
-    assert.equal(r.results[0]._catalogType, "cabinet");
-    assert.ok(r.results[0]._diagram);
+    assert.equal(r.results[0]._catalogType, "kks");
+    assert.equal(r.results[0]._diagram, null);
     assert.equal(r.results[0].mc, "MC4");
   });
 
@@ -148,17 +157,17 @@ describe("buildSearchResult", () => {
     assert.equal(r.results.length, 1);
     assert.equal(r.results[0].cap, "C2");
     assert.equal(r.searchMode, "cap");
-    assert.deepEqual(new Set(r.results[0]._cables.map((c) => c.cap)), new Set(["C1", "C2", "C3"]));
-    assert.ok(r.results[0]._diagram);
-    assert.equal(shouldShowCabinetDiagram({ searchMode: r.searchMode, result: r.results[0] }), true);
+    assert.deepEqual(new Set(r.results[0]._cables.map((c) => c.cap)), new Set(["C2"]));
+    assert.equal(r.results[0]._diagram, null);
+    assert.equal(shouldShowCabinetDiagram({ searchMode: r.searchMode, result: r.results[0] }), false);
   });
 
   it("exact CAP on a 3BKB edge opens its cabinet graph and highlights that CAP", () => {
     const r = buildSearchResult({ q: "C4", type: "device", devices: [], ciData, ciMap, catalog });
-    assert.equal(r.results[0]._catalogType, "cabinet");
+    assert.equal(r.results[0]._catalogType, "cap");
     assert.equal(r.results[0]._highlightCap, "C4");
-    assert.ok(r.results[0]._diagram);
-    assert.equal(shouldShowCabinetDiagram({ searchMode: r.searchMode, result: r.results[0] }), true);
+    assert.equal(r.results[0]._diagram, null);
+    assert.equal(shouldShowCabinetDiagram({ searchMode: r.searchMode, result: r.results[0] }), false);
   });
 
   it("MC lookup opens its downstream graph", () => {
@@ -166,9 +175,9 @@ describe("buildSearchResult", () => {
     // This query is exact equipment first, not MC. Use the source-only query.
     const mc = buildSearchResult({ q: "MC3", type: "device", devices: [], ciData, ciMap, catalog });
     assert.equal(r.results[0]._searchMode, "exact_kks");
-    assert.equal(mc.searchMode, "mc");
-    assert.ok(mc.results[0]._diagram);
-    assert.equal(shouldShowCabinetDiagram({ searchMode: mc.searchMode, result: mc.results[0] }), true);
+    assert.equal(mc.searchMode, "exact_kks");
+    assert.equal(mc.results[0]._diagram, null);
+    assert.equal(shouldShowCabinetDiagram({ searchMode: mc.searchMode, result: mc.results[0] }), false);
   });
 
   it("fuzzy legacy results never open a cabinet graph", () => {
@@ -180,13 +189,14 @@ describe("buildSearchResult", () => {
   it("exact MC returns its downstream branch graph", () => {
     const r = buildSearchResult({ q: "MC1", type: "device", devices: [], ciData, ciMap, catalog });
     assert.equal(r.results.length, 1);
-    assert.deepEqual(new Set(r.results[0]._cables.map((c) => c.cap)), new Set(["C1", "C2"]));
+    assert.deepEqual(r.results[0]._cables, []);
   });
 
   it("opens a graph for a 33BKB leaf KKS and resolves the root breaker", () => {
     const r = buildSearchResult({ q: "33BKB02GH054", type: "device", devices: [], ciData, ciMap, catalog: realCatalog });
     assert.equal(r.results[0]._catalogType, "cabinet");
-    assert.equal(r.results[0].mc, "33BFJ06GS300");
+    assert.equal(r.results[0].mc, "—");
+    assert.equal(r.results[0].mc_source_label, "33BFJ06GS300");
     assert.equal(r.results[0].directSource, "33BKB02GH052");
     assert.equal(r.results[0]._diagramRoot, "33BKB02GH054");
   });
@@ -197,7 +207,8 @@ describe("buildSearchResult", () => {
     assert.equal(result.kks, "33BKB02GH054");
     assert.equal(result.destinationKKS, "33BKB02GH054");
     assert.equal(result.sourceKKS, "33BKB02GH052");
-    assert.equal(result.mc, "33BFJ06GS300");
+    assert.equal(result.mc, "—");
+    assert.equal(result.mc_source_label, "33BFJ06GS300");
     assert.equal(result._diagramRoot, "33BKB02GH054");
     assert.equal(result._highlightCap, "33BKB1122");
   });
@@ -206,7 +217,8 @@ describe("buildSearchResult", () => {
     const kks = buildSearchResult({ q: "33BKB03GH005", type: "device", devices: [], ciData, ciMap, catalog: realCatalog });
     const cap = buildSearchResult({ q: "33BKB1032", type: "device", devices: [], ciData, ciMap, catalog: realCatalog });
     assert.equal(kks.results[0]._catalogType, "cabinet");
-    assert.equal(kks.results[0].mc, "33BFJ05GS300");
+    assert.equal(kks.results[0].mc, "—");
+    assert.equal(kks.results[0].mc_source_label, "33BFJ05GS300");
     assert.equal(cap.results[0].kks, "33BKB03GH005");
     assert.equal(cap.results[0]._diagramRoot, "33BKB03GH005");
   });
@@ -215,21 +227,49 @@ describe("buildSearchResult", () => {
     const r = buildSearchResult({ q: "33BMB2014", type: "device", devices: [], ciData, ciMap, catalog: realCatalog });
     assert.equal(r.results[0].kks, "33MAV61AN001");
     assert.equal(r.results[0].mc, "33BMB05GS710");
-    assert.ok(r.results[0]._diagram);
+    assert.equal(r.results[0]._diagram, null);
     assert.equal(r.results[0]._cables.length, 1);
+  });
+
+  it("does not draw a load graph but distinguishes its upstream MC", () => {
+    const result = buildSearchResult({
+      q: "33HNC31AN002",
+      type: "device",
+      devices: [],
+      ciData,
+      ciMap,
+      catalog: sourceFedLoadCatalog,
+    });
+    const device = result.results[0];
+    assert.equal(device._diagram, null);
+    assert.equal(device.mc, "—");
+    assert.equal(device.mc_source_label, "33BFH06GS200");
+    assert.equal(device.mc_source_unknown, false);
+    assert.match(device._graphMessage, /không thuộc nhóm tủ/);
   });
 
   it("traces GH022, GH012 and GH009 to one origin breaker", () => {
     for (const kks of ["33BKB02GH002", "33BKB02GH022", "33BKB02GH012"]) {
       const result = buildSearchResult({ q: kks, type: "device", devices: [], ciData, ciMap, catalog: originCatalog });
-      assert.equal(result.results[0].mc, "33BFH06GS200");
+      if (kks === "33BKB02GH002") {
+        assert.equal(result.results[0].mc, "33BFH06GS200");
+      } else {
+        assert.equal(result.results[0].mc, "—");
+        assert.equal(result.results[0].mc_source_label, "33BFH06GS200");
+      }
       assert.equal(result.results[0].rootSourceBreaker, "33BFH06GS200");
       assert.equal(result.results[0].mc_source_unknown, false);
     }
     const branch = buildSearchResult({ q: "33BKB02GH009", type: "device", devices: [], ciData, ciMap, catalog: originCatalog });
     assert.equal(branch.results[0].mc, "—");
     assert.equal(branch.results[0].mc_source_unknown, true);
-    assert.ok(branch.results[0]._diagram.edges.some((edge) => edge.source === "33BKB02GH009" && edge.destination === "33BKB02GH012"));
+    assert.deepEqual(
+      new Set(branch.results[0]._diagram.nodes.map((node) => node.kks)),
+      new Set(["33BKB02GH009", "33BKB02GH012", "33BKB02GH022"]),
+    );
+    assert.ok(branch.results[0]._diagram.edges.some((edge) => (
+      edge.source === "33BKB02GH009" && edge.destination === "33BKB02GH012"
+    )));
     const diagram = buildSearchResult({ q: "33BKB02GH022", type: "device", devices: [], ciData, ciMap, catalog: originCatalog }).results[0]._diagram;
     assert.deepEqual(diagram.nodes.filter((node) => node.role === "source").map((node) => node.kks), ["33BFH06GS200"]);
     assert.ok(diagram.nodes.some((node) => node.kks === "33BKB02GH009"));
@@ -238,9 +278,11 @@ describe("buildSearchResult", () => {
   it("CAP lookup resolves the same origin breaker as KKS lookup", () => {
     const byKks = buildSearchResult({ q: "33BKB02GH022", type: "device", devices: [], ciData, ciMap, catalog: originCatalog });
     const byCap = buildSearchResult({ q: "33BKB1016", type: "device", devices: [], ciData, ciMap, catalog: originCatalog });
-    assert.equal(byKks.results[0].mc, "33BFH06GS200");
+    assert.equal(byKks.results[0].mc, "—");
+    assert.equal(byKks.results[0].mc_source_label, "33BFH06GS200");
     assert.equal(byCap.results[0].kks, "33BKB02GH022");
-    assert.equal(byCap.results[0].mc, "33BFH06GS200");
+    assert.equal(byCap.results[0].mc, "—");
+    assert.equal(byCap.results[0].mc_source_label, "33BFH06GS200");
   });
 
   it("does not choose an intermediate cabinet when the upstream path is incomplete", () => {
@@ -268,9 +310,13 @@ describe("buildSearchResult", () => {
     assert.equal(device.kks, "33BKB02GH009");
     assert.equal(device._diagramRoot, "33BKB02GH009");
     assert.equal(device._diagram.root, "33BKB02GH009");
-    assert.ok(device._diagram.nodes.some((node) => node.kks === "33BKB02GH012"));
-    assert.ok(device._diagram.nodes.some((node) => node.kks === "33BKB02GH002"));
-    assert.ok(device._diagram.edges.some((edge) => edge.source === "33BKB02GH009" && edge.destination === "33BKB02GH012"));
+    assert.deepEqual(
+      new Set(device._diagram.nodes.map((node) => node.kks)),
+      new Set(["33BKB02GH009", "33BKB02GH012", "33BKB02GH022"]),
+    );
+    assert.ok(device._diagram.edges.some((edge) => (
+      edge.source === "33BKB02GH009" && edge.destination === "33BKB02GH012"
+    )));
     assert.equal(device.mc, "—");
     assert.equal(device.mc_source_unknown, true);
     assert.equal(shouldShowCabinetDiagram({ searchMode: result.searchMode, result: device }), true);
@@ -283,7 +329,8 @@ describe("buildSearchResult", () => {
 
   it("keeps a cabinet in source_mc as an intermediate node, not as the origin", () => {
     const result = buildSearchResult({ q: "33BKB02GH012", type: "device", devices: [], ciData, ciMap, catalog: originCatalog });
-    assert.equal(result.results[0].mc, "33BFH06GS200");
+    assert.equal(result.results[0].mc, "—");
+    assert.equal(result.results[0].mc_source_label, "33BFH06GS200");
     assert.notEqual(result.results[0].mc, "33BKB02GH002");
     assert.ok(result.results[0]._diagram.edges.some((edge) => edge.source === "33BKB02GH002"));
   });
@@ -297,8 +344,7 @@ describe("buildSearchResult", () => {
     const result = buildSearchResult({ q: "CAB-A", type: "device", devices: [], ciData, ciMap, catalog: cycleCatalog });
     assert.equal(result.results[0].mc, "—");
     assert.equal(result.results[0].mc_source_unknown, true);
-    assert.ok(result.results[0]._diagram);
-    assert.deepEqual(new Set(result.results[0]._diagram.edges.map((edge) => edge.cap)), new Set(["CYCLE-A", "CYCLE-B"]));
+    assert.equal(result.results[0]._diagram, null);
   });
 
   it("preserves equipment power for KKS and CAP lookups", () => {

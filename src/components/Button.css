@@ -321,6 +321,128 @@
   padding: 14px 16px;
 }
 
+.device-search-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.device-search-actions button:focus-visible,
+.catalog-graph-controls button:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, .28);
+  outline-offset: 2px;
+}
+
+.catalog-graph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.catalog-graph-toolbar__title {
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.catalog-graph-controls {
+  display: flex;
+  gap: 5px;
+}
+
+.catalog-graph-controls button {
+  min-width: 30px;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.catalog-graph-canvas {
+  position: relative;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+  padding: 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.catalog-graph-canvas:active {
+  cursor: grabbing;
+}
+
+.catalog-graph-canvas svg {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: auto;
+  display: block;
+  transform-origin: top left;
+  will-change: transform;
+}
+
+.catalog-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+  color: #475569;
+  font-size: 11px;
+}
+
+.catalog-graph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+}
+
+.legend-swatch--source { color: #c2410c; background: #fff7ed; }
+.legend-swatch--cabinet { color: #0f766e; background: #ecfdf5; }
+.legend-swatch--load { color: #64748b; background: #f8fafc; }
+.legend-swatch--target { color: #1d4ed8; background: #dbeafe; }
+
+@media (max-width: 520px) {
+  .device-add-label {
+    display: none;
+  }
+
+  .device-search-actions button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 9px;
+    font-size: 21px;
+    line-height: 1;
+  }
+
+  .catalog-graph-toolbar__title {
+    font-size: 14px;
+  }
+
+  .catalog-graph-controls button {
+    min-width: 28px;
+    padding-inline: 6px;
+  }
+}
+
 .ci-list-row {
   padding: 14px 16px;
   border: 1px solid #d6dfdc;

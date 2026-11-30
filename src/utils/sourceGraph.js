@@ -156,9 +156,9 @@ function collectCabinetCables(kks, graph, options = {}) {
     }
   }
 
-  // Then fan out from every upstream-spine node, not only from the queried
-  // cabinet. This preserves sibling branches such as 042 -> 044 when 052 is
-  // the selected cabinet.
+  // Traverse the complete directed component before applying the cabinet-only
+  // rendering policy. This preserves graph-only intermediate nodes and lets a
+  // branch cabinet such as GH009 reach its confirmed downstream merge nodes.
   const downstreamQueue = [...upstreamNodes].map((node) => ({ node, depth: 0 }));
   const expandedDownstream = new Set();
   while (downstreamQueue.length) {
@@ -222,7 +222,15 @@ function collectCabinetCables(kks, graph, options = {}) {
 }
 
 export function searchCabinet(kks, graph, options = {}) {
-  return collectCabinetCables(kks, graph, options).cables;
+  const collected = collectCabinetCables(kks, graph, options);
+  if (!options.cabinetOnly) return collected.cables;
+  const allowedNodes = new Set([...collected.nodes.keys()].filter((node) => (
+    String(node).toUpperCase().startsWith("33BKB")
+    || !(graph.incoming.get(node) || []).length
+  )));
+  return collected.cables.filter((cable) => (
+    allowedNodes.has(cable.source_mc) && allowedNodes.has(cable.destination_kks)
+  ));
 }
 
 /** Find the first source nodes by walking incoming cable relations. */
@@ -289,7 +297,17 @@ export function buildCabinetDiagram(kks, graph, equipmentRows = [], options = {}
     equipmentRows.map((row) => [code(row.kks ?? row.KKS), row]),
   );
   const collected = collectCabinetCables(root, graph, options);
-  const nodes = new Map([...collected.nodes].map(([node, level]) => [node, { id: node, kks: node, level }]));
+  const allowedNodes = options.cabinetOnly
+    ? new Set([...collected.nodes.keys()].filter((node) => (
+      String(node).toUpperCase().startsWith("33BKB")
+      || !(graph.incoming.get(node) || []).length
+    )))
+    : new Set(collected.nodes.keys());
+  const nodes = new Map(
+    [...collected.nodes]
+      .filter(([node]) => allowedNodes.has(node))
+      .map(([node, level]) => [node, { id: node, kks: node, level }]),
+  );
 
   const resultNodes = [...nodes.values()].map((node) => {
     const equipment = equipmentByKks.get(node.kks);
@@ -308,14 +326,16 @@ export function buildCabinetDiagram(kks, graph, equipmentRows = [], options = {}
   return {
     root,
     nodes: resultNodes,
-    edges: collected.cables.map((cable) => ({
+    edges: collected.cables
+      .filter((cable) => allowedNodes.has(cable.source_mc) && allowedNodes.has(cable.destination_kks))
+      .map((cable) => ({
       id: String(cable.id),
       cap: cable.cap,
       source: cable.source_mc,
       destination: cable.destination_kks,
       name_vi: cable.name_vi,
       name_en: cable.name_en,
-    })),
+      })),
     levels,
     truncated: collected.truncated,
   };

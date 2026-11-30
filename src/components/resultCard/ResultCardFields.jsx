@@ -52,6 +52,16 @@ export default function ResultCardFields({ device, fields, labels, highlight }) 
                   {device.mc_names.join("; ")}
                 </div>
               )}
+              {key === "mc" && device.mc_source_label && (
+                <div style={{ marginTop: 4, fontSize: 12, color: "#475569" }}>
+                  MC nguồn cấp: {device.mc_source_label}
+                </div>
+              )}
+              {key === "mc" && device.mc_source_unknown && (
+                <div style={{ marginTop: 4, fontSize: 12, color: "#92400e" }}>
+                  Chưa xác định từ catalog nguồn cấp.
+                </div>
+              )}
             </div>
           </div>
         );

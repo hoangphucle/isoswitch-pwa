@@ -1,10 +1,10 @@
 import { normalizeCI, normalizeText } from "./normalize.js";
 import { buildCabinetDiagram, findUpstreamSources, searchCabinet } from "./sourceGraph.js";
 
-function isCabinetNode(kks, equipment = null) {
-  const explicitType = equipment?.device_type || equipment?.deviceType || equipment?.kind || equipment?.category || "";
-  if (explicitType) return /cabinet|switchgear|panel|tủ|tu/i.test(String(explicitType));
-  return /3BKB/i.test(normalizeText(kks));
+function isCabinetNode(kks) {
+  // Source diagrams are intentionally limited to the confirmed 33BKB
+  // cabinet family. Equipment metadata must not broaden that scope to loads.
+  return normalizeText(kks).startsWith("33BKB");
 }
 
 function uniqueRows(rows) {
@@ -20,8 +20,15 @@ function isConvergingBranchRoot(node, graph) {
 
 function directCatalogFields(equipment, directCables, equipmentByKks, graph) {
   const directSources = [...new Set(directCables.map((cable) => cable.source_mc))];
+  const directMcCandidates = directSources.filter((source) => (
+    !isCabinetNode(source)
+    && !(graph.incoming.get(source) || []).length
+  ));
+  const directMc = directMcCandidates.length === 1 ? directMcCandidates[0] : "";
   const rootTrace = findUpstreamSources(equipment.kks, graph, { maxDepth: 30, maxNodes: 500 });
-  const rootSources = [...new Set(rootTrace.roots.filter((source) => !isConvergingBranchRoot(source, graph)))];
+  const rootSources = [...new Set(rootTrace.roots.filter((source) => (
+    !isCabinetNode(source) && !isConvergingBranchRoot(source, graph)
+  )))];
   // A system has one origin breaker. Multiple distinct roots mean that the
   // available graph is incomplete or spans multiple systems, so do not pick
   // one arbitrarily and do not label an intermediate cabinet as a source.
@@ -34,6 +41,9 @@ function directCatalogFields(equipment, directCables, equipmentByKks, graph) {
       .map((source) => source.name_vi || source.name_en)
       .filter(Boolean)
     : [];
+  const sourceMcLabel = !directMc && originSource && !isCabinetNode(originSource)
+    ? originSource
+    : "";
   return {
     kks: equipment.kks,
     name_en: equipment.name_en || "",
@@ -48,9 +58,10 @@ function directCatalogFields(equipment, directCables, equipmentByKks, graph) {
     directSource: directSources.join(", "),
     directSources,
     rootSourceBreaker: originSource,
-    mc: originSource || "—",
-    mc_names: sourceNames,
-    mc_source_unknown: Boolean(hasGraphEdges && !originSource),
+    mc: directMc || "—",
+    mc_names: directMc ? sourceNames : [],
+    mc_source_label: sourceMcLabel,
+    mc_source_unknown: Boolean(hasGraphEdges && !directMc && !sourceMcLabel),
   };
 }
 
@@ -115,11 +126,13 @@ export function buildSearchResult({ q, type, devices, ciData, ciMap, catalog }) 
 
       if (exactEquipment) {
         const directCables = catalog.graph.incoming.get(key) || [];
-        const connected = graphNode;
+        const graphNodeIsCabinet = isCabinetNode(key, exactEquipment);
+        const connected = graphNode && graphNodeIsCabinet;
         const graphOptions = {
           maxDepth: 30,
           maxNodes: 2000,
-          includeRelated: isCabinetNode(key, exactEquipment),
+          cabinetOnly: graphNodeIsCabinet,
+          includeRelated: false,
         };
         return {
           results: [{
@@ -134,6 +147,9 @@ export function buildSearchResult({ q, type, devices, ciData, ciMap, catalog }) 
               ? buildCabinetDiagram(key, catalog.graph, equipment, { ...graphOptions, isCabinetNode })
               : null,
             _diagramRoot: connected ? key : null,
+            _graphMessage: graphNode && !graphNodeIsCabinet
+              ? "Thiết bị này không thuộc nhóm tủ tra cứu sơ đồ nguồn cấp."
+              : "",
           }],
           highlight: keywords,
           selectedDevice: null,
@@ -149,12 +165,14 @@ export function buildSearchResult({ q, type, devices, ciData, ciMap, catalog }) 
             : null
         );
         const diagramRoot = resolved.destinationKKS || resolved.sourceKKS;
+        const graphNodeIsCabinet = isCabinetNode(diagramRoot, destination);
         const graphOptions = {
           maxDepth: 30,
           maxNodes: 2000,
-          includeRelated: isCabinetNode(diagramRoot, destination),
+          cabinetOnly: graphNodeIsCabinet,
+          includeRelated: false,
         };
-        const diagram = diagramRoot
+        const diagram = diagramRoot && graphNodeIsCabinet
           ? buildCabinetDiagram(diagramRoot, catalog.graph, equipment, { ...graphOptions, isCabinetNode })
           : null;
         const destinationDirectCables = catalog.graph.incoming.get(resolved.destinationKKS) || [];
@@ -185,6 +203,9 @@ export function buildSearchResult({ q, type, devices, ciData, ciMap, catalog }) 
             _cables: diagram
               ? uniqueRows(searchCabinet(diagramRoot, catalog.graph, graphOptions))
               : [exactCable],
+            _graphMessage: !diagram && resolved.destinationKKS
+              ? "Thiết bị này không thuộc nhóm tủ tra cứu sơ đồ nguồn cấp."
+              : "",
           }],
           highlight: keywords,
           selectedDevice: null,
@@ -203,8 +224,26 @@ export function buildSearchResult({ q, type, devices, ciData, ciMap, catalog }) 
         const graphOptions = {
           maxDepth: 30,
           maxNodes: 2000,
+          cabinetOnly: graphNodeIsCabinet,
           includeRelated: graphNodeIsCabinet,
         };
+        if (!graphNodeIsCabinet) {
+          return {
+            results: [{
+              ...graphDevice,
+              ...directCatalogFields(graphDevice, directCables, equipmentByKks, catalog.graph),
+              kks: key,
+              _catalogType: "kks",
+              _searchMode: "exact_kks",
+              _cables: [],
+              _diagram: null,
+              _graphMessage: "Thiết bị này không thuộc nhóm tủ tra cứu sơ đồ nguồn cấp.",
+            }],
+            highlight: keywords,
+            selectedDevice: null,
+            searchMode: "exact_kks",
+          };
+        }
         const graphSearchMode = hasIncoming || graphNodeIsCabinet ? "exact_kks" : "mc";
         return {
           results: [{

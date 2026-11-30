@@ -113,9 +113,12 @@ export default function DeviceSearchScreen({
       )}
 
       {canAddDevice && (
-        <button type="button" onClick={onAddDevice} style={addBtn}>
-          ➕ Thêm thiết bị
+        <div className="device-search-actions">
+        <button type="button" onClick={onAddDevice} style={addBtn} aria-label="Thêm thiết bị" title="Thêm thiết bị">
+          <span aria-hidden="true">+</span>
+          <span className="device-add-label">Thêm thiết bị</span>
         </button>
+        </div>
       )}
 
       <div style={{ marginTop: "12px" }}>

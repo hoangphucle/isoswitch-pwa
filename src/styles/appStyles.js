@@ -76,17 +76,21 @@ export const lookupSub = {
 };
 
 export const addBtn = {
-  width: "100%",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "6px",
+  width: "auto",
   background: "linear-gradient(135deg,#2563eb,#1d4ed8)",
   border: "1px solid rgba(96,165,250,.25)",
   color: "#fff",
-  borderRadius: "14px",
-  padding: "18px",
-  fontSize: "15px",
+  borderRadius: "10px",
+  padding: "8px 12px",
+  fontSize: "13px",
   fontWeight: 800,
   cursor: "pointer",
-  marginTop: "16px",
-  boxShadow: "0 10px 28px rgba(37,99,235,.28)",
+  marginTop: 0,
+  boxShadow: "0 5px 14px rgba(37,99,235,.2)",
   transition: "all .2s ease",
 };
 

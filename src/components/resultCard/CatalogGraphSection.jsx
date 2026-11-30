@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shouldShowCabinetDiagram } from "../../utils/searchLogic";
 
-const NODE_WIDTH = 190;
-const NODE_HEIGHT = 76;
-const COLUMN_GAP = 90;
-const ROW_GAP = 34;
-const PADDING_X = 24;
-const PADDING_Y = 42;
+const NODE_WIDTH = 170;
+const NODE_HEIGHT = 64;
+const COLUMN_GAP = 56;
+const LEVEL_GAP = 112;
+const PADDING_X = 28;
+const PADDING_Y = 20;
 
 const colors = {
   source: { fill: "#fff7ed", stroke: "#c2410c" },
@@ -23,72 +23,139 @@ function nodeRole(node, root) {
 function layoutDiagram(diagram) {
   const levels = diagram.levels?.length ? diagram.levels : [0];
   const positions = new Map();
-  let maxRows = 1;
-  levels.forEach((level, column) => {
+  const rowsByLevel = levels.map((level) => diagram.nodes.filter((node) => node.level === level));
+  const maxRows = Math.max(1, ...rowsByLevel.map((nodes) => nodes.length));
+  const width = PADDING_X * 2 + maxRows * NODE_WIDTH + Math.max(0, maxRows - 1) * COLUMN_GAP;
+  levels.forEach((level, row) => {
     const levelNodes = diagram.nodes.filter((node) => node.level === level);
-    maxRows = Math.max(maxRows, levelNodes.length);
-    levelNodes.forEach((node, row) => {
+    const levelWidth = levelNodes.length * NODE_WIDTH + Math.max(0, levelNodes.length - 1) * COLUMN_GAP;
+    const startX = PADDING_X + (width - PADDING_X * 2 - levelWidth) / 2;
+    levelNodes.forEach((node, column) => {
       positions.set(node.kks, {
-        x: PADDING_X + column * (NODE_WIDTH + COLUMN_GAP),
-        y: PADDING_Y + row * (NODE_HEIGHT + ROW_GAP),
+        x: startX + column * (NODE_WIDTH + COLUMN_GAP),
+        y: PADDING_Y + row * (NODE_HEIGHT + LEVEL_GAP),
       });
     });
   });
   return {
     positions,
-    width: PADDING_X * 2 + levels.length * NODE_WIDTH + Math.max(0, levels.length - 1) * COLUMN_GAP,
-    height: PADDING_Y * 2 + maxRows * NODE_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP,
+    width,
+    height: PADDING_Y * 2 + levels.length * NODE_HEIGHT + Math.max(0, levels.length - 1) * LEVEL_GAP,
   };
 }
 
-function edgePath(source, destination) {
-  const startX = source.x + NODE_WIDTH;
-  const startY = source.y + NODE_HEIGHT / 2;
-  const endX = destination.x;
-  const endY = destination.y + NODE_HEIGHT / 2;
-  if (endX > startX) {
-    const middleX = startX + (endX - startX) / 2;
-    return { d: `M ${startX} ${startY} H ${middleX} V ${endY} H ${endX}`, labelX: middleX, labelY: (startY + endY) / 2 - 6 };
+function edgePath(source, destination, labelOffset = 0) {
+  const startX = source.x + NODE_WIDTH / 2;
+  const startY = source.y + NODE_HEIGHT;
+  const endX = destination.x + NODE_WIDTH / 2;
+  const endY = destination.y;
+  if (endY >= startY) {
+    // Keep the turn close to the destination so the first vertical segment
+    // is long enough to carry a readable label and the arrow stays clear.
+    const bendY = startY + (endY - startY) * 0.72;
+    const side = endX >= startX ? -1 : 1;
+    return {
+      d: `M ${startX} ${startY} V ${bendY} H ${endX} V ${endY}`,
+      labelX: startX + side * (12 + labelOffset),
+      labelY: (startY + bendY) / 2,
+      labelRotate: -90,
+    };
   }
-  const bend = Math.max(startX, endX) + 38;
-  return { d: `M ${startX} ${startY} C ${bend} ${startY}, ${bend} ${endY}, ${endX} ${endY}`, labelX: bend, labelY: (startY + endY) / 2 - 6 };
+  const bendY = startY - (startY - endY) * 0.72;
+  return {
+    d: `M ${startX} ${source.y} V ${bendY} H ${endX} V ${endY + NODE_HEIGHT}`,
+    labelX: startX + (endX >= startX ? -1 : 1) * (12 + labelOffset),
+    labelY: (source.y + bendY) / 2,
+    labelRotate: -90,
+  };
 }
 
 export function CabinetDiagram({ diagram }) {
+  const canvasRef = useRef(null);
+  const dragRef = useRef(null);
   const [scale, setScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [viewportWidth, setViewportWidth] = useState(0);
   const layout = useMemo(() => layoutDiagram(diagram), [diagram]);
-  const positionedEdges = diagram.edges.flatMap((edge) => {
+  const positionedEdges = diagram.edges.flatMap((edge, index) => {
     const source = layout.positions.get(edge.source);
     const destination = layout.positions.get(edge.destination);
-    return source && destination ? [{ edge, ...edgePath(source, destination) }] : [];
+    const labelOffset = (index % 3) * 8;
+    return source && destination ? [{ edge, ...edgePath(source, destination, labelOffset) }] : [];
   });
+
+  useEffect(() => {
+    if (!canvasRef.current) return undefined;
+    const observer = new ResizeObserver(([entry]) => setViewportWidth(entry.contentRect.width));
+    observer.observe(canvasRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const fitView = useCallback(() => {
+    const viewportHeight = canvasRef.current?.clientHeight || layout.height;
+    const widthScale = viewportWidth > 0 ? (viewportWidth - 16) / layout.width : 1;
+    const heightScale = (viewportHeight - 16) / layout.height;
+    const nextScale = Math.min(1, Math.max(0.7, Math.min(widthScale, heightScale)));
+    setScale(nextScale);
+    setPan({ x: Math.max(0, (viewportWidth - layout.width * nextScale) / 2), y: 0 });
+  }, [layout.height, layout.width, viewportWidth]);
+
+  useEffect(() => {
+    setScale(1);
+    setPan({ x: 0, y: 0 });
+  }, [layout.width, layout.height]);
+
+  const handlePointerDown = (event) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, pan };
+  };
+
+  const handlePointerMove = (event) => {
+    if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
+    setPan({
+      x: dragRef.current.pan.x + event.clientX - dragRef.current.x,
+      y: dragRef.current.pan.y + event.clientY - dragRef.current.y,
+    });
+  };
+
+  const stopDragging = (event) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
 
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center", marginBottom: 8 }}>
-        <span style={{ fontSize: 12, opacity: 0.72 }}>
-          {diagram.nodes.length} node · {diagram.edges.length} cáp · trái → phải: nguồn, tủ, phụ tải
-        </span>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button type="button" onClick={() => setScale((value) => Math.min(1.4, value + 0.1))} style={{ border: "1px solid #94a3b8", borderRadius: 7, padding: "4px 8px", background: "#fff" }}>+</button>
-          <button type="button" onClick={() => setScale((value) => Math.max(0.65, value - 0.1))} style={{ border: "1px solid #94a3b8", borderRadius: 7, padding: "4px 8px", background: "#fff" }}>−</button>
-          <button type="button" onClick={() => setScale(1)} style={{ border: "1px solid #94a3b8", borderRadius: 7, padding: "4px 8px", background: "#fff" }}>Fit view</button>
+      <div className="catalog-graph-toolbar">
+        <span className="catalog-graph-toolbar__title">Sơ đồ nguồn cấp</span>
+        <div className="catalog-graph-controls" aria-label="Graph controls">
+          <button type="button" onClick={() => setScale((value) => Math.min(1.5, value + 0.1))} aria-label="Phóng to">+</button>
+          <button type="button" onClick={() => setScale((value) => Math.max(0.55, value - 0.1))} aria-label="Thu nhỏ">−</button>
+          <button type="button" onClick={fitView}>Fit</button>
         </div>
       </div>
-      <div style={{ overflowX: "auto", overflowY: "hidden", border: "1px solid #e2e8f0", borderRadius: 10, background: "#fff", padding: 4 }}>
-        <svg width={layout.width * scale} height={layout.height * scale} viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-label="Sơ đồ nguồn, tủ và phụ tải" style={{ minWidth: layout.width, display: "block" }}>
+      <div
+        ref={canvasRef}
+        className="catalog-graph-canvas"
+        style={{ height: Math.min(Math.max(layout.height + 16, 220), 480) }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={stopDragging}
+        onPointerCancel={stopDragging}
+      >
+        <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-label="Sơ đồ nguồn cấp" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})` }}>
           <defs>
             <marker id="catalog-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
               <path d="M0,0 L8,4 L0,8 z" fill="#475569" />
             </marker>
           </defs>
-          {positionedEdges.map(({ edge, d, labelX, labelY }) => {
+          {positionedEdges.map(({ edge, d, labelX, labelY, labelRotate }) => {
             const highlighted = edge.cap === diagram.highlightCap;
             return (
             <g key={`edge-${edge.id}`}>
-              <path d={d} fill="none" stroke={highlighted ? "#1d4ed8" : "#64748b"} strokeWidth={highlighted ? "4" : "2"} markerEnd="url(#catalog-arrow)" />
-              <rect x={labelX - 52} y={labelY - 12} width="104" height="18" rx="4" fill={highlighted ? "#dbeafe" : "#fff"} stroke={highlighted ? "#1d4ed8" : "#e2e8f0"} />
-              <text x={labelX} y={labelY + 1} textAnchor="middle" fontSize="10" fontWeight={highlighted ? "700" : "400"} fill="#0f172a">{edge.cap}</text>
+              <path d={d} fill="none" stroke={highlighted ? "#1d4ed8" : "#64748b"} strokeWidth={highlighted ? "2.5" : "1.5"} markerEnd="url(#catalog-arrow)" />
+              <g transform={`translate(${labelX},${labelY}) rotate(${labelRotate})`}>
+                <text y="2.5" textAnchor="middle" fontSize="8.5" fontWeight={highlighted ? "700" : "500"} fill={highlighted ? "#1d4ed8" : "#334155"} stroke="#fff" strokeWidth="3" paintOrder="stroke">{edge.cap}</text>
+              </g>
             </g>
             );
           })}
@@ -99,12 +166,10 @@ export function CabinetDiagram({ diagram }) {
             const color = colors[role];
             return (
               <g key={`node-${node.kks}`} transform={`translate(${position.x},${position.y})`}>
-                <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="10" fill={color.fill} stroke={color.stroke} strokeWidth={role === "target" ? "3" : "1.5"} />
-                {role === "source" && <text x="10" y="16" fontSize="9" fontWeight="700" fill={color.stroke}>ĐẦU NGUỒN</text>}
-                {role === "target" && <text x={NODE_WIDTH / 2} y="14" textAnchor="middle" fontSize="9" fontWeight="800" fill={color.stroke}>ĐANG TRA CỨU</text>}
-                <text x={NODE_WIDTH / 2} y={role === "source" ? 34 : role === "target" ? 32 : 25} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0f172a">{node.kks}</text>
-                <foreignObject x="8" y={role === "source" ? 40 : role === "target" ? 40 : 32} width={NODE_WIDTH - 16} height="30">
-                  <div xmlns="http://www.w3.org/1999/xhtml" style={{ fontSize: 11, lineHeight: 1.25, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+                <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="8" fill={color.fill} stroke={color.stroke} strokeWidth={role === "target" ? "2.5" : "1.2"} />
+                <text x={NODE_WIDTH / 2} y="25" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#0f172a">{node.kks}</text>
+                <foreignObject x="8" y="32" width={NODE_WIDTH - 16} height="25">
+                  <div xmlns="http://www.w3.org/1999/xhtml" style={{ fontSize: 10, lineHeight: 1.2, textAlign: "center", color: "#64748b", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
                     {node.name_vi || node.name_en || (role === "load" ? "Phụ tải" : "")}
                   </div>
                 </foreignObject>
@@ -113,8 +178,11 @@ export function CabinetDiagram({ diagram }) {
           })}
         </svg>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 8, fontSize: 11, color: "#475569" }}>
-        <span>🟧 Đầu nguồn</span><span>🟩 Tủ trung gian</span><span>⬜ Phụ tải</span><span>🔵 Thiết bị đang tra</span>
+      <div className="catalog-graph-legend" aria-label="Chú giải màu sơ đồ">
+        <span><i className="legend-swatch legend-swatch--source" />Nguồn</span>
+        <span><i className="legend-swatch legend-swatch--cabinet" />Tủ</span>
+        <span><i className="legend-swatch legend-swatch--load" />Phụ tải</span>
+        <span><i className="legend-swatch legend-swatch--target" />Đang tra</span>
       </div>
       {diagram.truncated && <div style={{ marginTop: 8, color: "#92400e", fontSize: 12 }}>Sơ đồ đã chạm giới hạn an toàn khi truy xuất; hãy thu hẹp truy vấn để xem đầy đủ nhánh.</div>}
     </div>
@@ -136,16 +204,15 @@ export function CableList({ cables }) {
 
 export default function CatalogGraphSection({ device, searchMode }) {
   const resolvedSearchMode = searchMode || device?._searchMode;
-  if (!shouldShowCabinetDiagram({ searchMode: resolvedSearchMode, result: device })) return null;
-  const cables = device._cables || [];
-  const title = resolvedSearchMode === "cap"
-    ? "Sơ đồ CAP – nguồn – tủ – phụ tải"
-    : "Sơ đồ nguồn – tủ – phụ tải";
+  if (!shouldShowCabinetDiagram({ searchMode: resolvedSearchMode, result: device })) {
+    return device?._graphMessage
+      ? <div className="empty-state" style={{ marginTop: 12 }}>{device._graphMessage}</div>
+      : null;
+  }
   const diagram = device._diagram;
 
   return (
     <div style={{ marginTop: 14, borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
-      <div style={{ fontWeight: 700, marginBottom: 8 }}>{title} ({diagram?.edges?.length || cables.length})</div>
       <CabinetDiagram diagram={{ ...diagram, highlightCap: device._highlightCap }} />
     </div>
   );
