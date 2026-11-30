@@ -16,14 +16,20 @@ export async function insertDevice(devicePayload) {
   return { ok: true, device: data };
 }
 
-export async function insertComment({ device_mc, comment, author }) {
+export async function insertComment({ device_mc, device_kks, comment, author }) {
   const payload = {
-    device_mc,
+    device_mc: String(device_mc || "").toUpperCase().trim(),
+    ...(device_kks ? { device_kks: String(device_kks).toUpperCase().trim() } : {}),
     author: author || getSessionUsername(),
     comment,
   };
 
-  const { error } = await supabase.from("device_comments").insert(payload);
+  let { error } = await supabase.from("device_comments").insert(payload);
+  if (error && payload.device_kks && error.message?.includes("device_kks")) {
+    const legacyPayload = { ...payload };
+    delete legacyPayload.device_kks;
+    ({ error } = await supabase.from("device_comments").insert(legacyPayload));
+  }
 
   if (error) {
     console.error(error);
@@ -37,6 +43,7 @@ export async function submitDeviceEdit(payload) {
   const { error } = await supabase.from("device_edits").insert({
     ...payload,
     status: "pending",
+    author: payload.author || getSessionUsername(),
   });
 
   if (error) {

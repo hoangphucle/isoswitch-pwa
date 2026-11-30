@@ -22,6 +22,9 @@ export default async function handler(req, res) {
       name_vi: body.name_vi || "",
       p: body.p || "",
       detail_info: body.detail_info || "",
+      before_snapshot: body.before_snapshot || null,
+      after_snapshot: body.after_snapshot || null,
+      protection_parameters: body.protection_parameters ?? { text: "" },
       author: auth.user.username,
       status: "pending",
     };

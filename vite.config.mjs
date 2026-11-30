@@ -4,6 +4,17 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   base: "/",
+  server: {
+    host: "localhost",
+    port: 5173,
+    strictPort: true,
+    hmr: {
+      protocol: "ws",
+      host: "localhost",
+      port: 5173,
+      clientPort: 5173,
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -46,8 +57,25 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,ico,png,svg,json}"],
         navigateFallback: "/index.html",
         cleanupOutdatedCaches: true,
-
-        runtimeCaching: [],
+        runtimeCaching: [
+          {
+            // Only same-origin HTTP(S) app assets are eligible. This excludes
+            // chrome-extension:, moz-extension:, and other non-web schemes.
+            urlPattern: ({ url, request }) =>
+              (url.protocol === "http:" || url.protocol === "https:") &&
+              url.origin === self.location.origin &&
+              ["document", "script", "style", "image", "font"].includes(
+                request.destination,
+              ),
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "isofind-app-assets",
+            },
+          },
+        ],
+      },
+      devOptions: {
+        enabled: false,
       },
     }),
   ],

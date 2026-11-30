@@ -36,7 +36,7 @@ export default function DetailInfoSection({ detailInfo }) {
             borderRadius: "12px",
           }}
         >
-          {detailInfo}
+          {detailInfo || "Chưa có thông số liên động, bảo vệ"}
         </div>
       )}
     </div>

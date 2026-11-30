@@ -17,6 +17,7 @@ import { useCI } from "./hooks/useCI";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import { useViewportHeight } from "./hooks/useViewportHeight";
 import { useSearchController } from "./hooks/useSearchController";
+import { useNormalizedCatalog } from "./hooks/useNormalizedCatalog";
 import { normalizeDevice } from "./utils/normalize";
 import {
   appShellStyle,
@@ -47,15 +48,17 @@ export default function App({ onPwaUpdateReady, onApplyPwaUpdate }) {
     devicesSyncing,
   } = useDevices();
   const { ciData, ciMap, loading: ciLoading } = useCI();
+  const catalog = useNormalizedCatalog();
   const isOnline = useOnlineStatus();
   const {
     results,
     highlight,
     selectedDevice,
+    searchMode,
     setSelectedDevice,
     resetSearch,
     handleSearch,
-  } = useSearchController({ devices, ciData, ciMap });
+  } = useSearchController({ devices, ciData, ciMap, catalog });
 
   useViewportHeight();
 
@@ -156,14 +159,17 @@ export default function App({ onPwaUpdateReady, onApplyPwaUpdate }) {
             <DeviceSearchScreen
               results={results}
               highlight={highlight}
+              searchMode={searchMode}
               user={user}
               devicesCount={devices.length}
               devicesError={devicesError}
               devicesLimitWarning={devicesLimitWarning}
+              catalogResultActive={results.some((result) => Boolean(result._catalogType))}
               devicesLastSyncedAt={devicesLastSyncedAt}
               devicesCacheWarning={devicesCacheWarning}
               devicesCacheOldWarning={devicesCacheOldWarning}
               devicesFromCache={devicesFromCache}
+              catalog={catalog}
               canAddDevice={!!user}
               onBack={goToMode}
               onSearch={handleSearch}

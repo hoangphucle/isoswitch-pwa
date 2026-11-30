@@ -47,6 +47,11 @@ export default function ResultCardFields({ device, fields, labels, highlight }) 
                   }}
                 />
               )}
+              {key === "mc" && device.mc_names?.length > 0 && (
+                <div style={{ marginTop: 4, fontSize: 12, opacity: 0.75 }}>
+                  {device.mc_names.join("; ")}
+                </div>
+              )}
             </div>
           </div>
         );

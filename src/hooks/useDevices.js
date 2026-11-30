@@ -5,8 +5,9 @@ import {
   loadDevicesCacheSnapshot,
   saveDevicesCache,
 } from "../utils/deviceCache";
+import { loadAllPages } from "../utils/pagination";
 
-const DEVICES_PAGE_LIMIT = 5001;
+const DEVICES_PAGE_SIZE = 500;
 const STALE_CACHE_WARNING_MS = 24 * 60 * 60 * 1000;
 const OLD_CACHE_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
 const RECONNECT_RETRY_DELAYS = [0, 2000, 5000];
@@ -52,24 +53,21 @@ export function useDevices() {
   const loadDevices = useCallback(async () => {
     setDevicesSyncing(true);
     try {
-      const { data, error } = await supabase
-        .from("devices")
-        .select("*")
-        .range(0, DEVICES_PAGE_LIMIT - 1);
-
-      if (error) {
-        console.error("[devices] Supabase:", error.message, error);
-        setDevicesError(error.message);
-        await applyCachedDevices();
-        return false;
-      }
-
+      const data = await loadAllPages(async (start, end) => {
+        const { data: page, error } = await supabase
+          .from("devices")
+          .select("*")
+          .range(start, end);
+        if (error) throw error;
+        return page || [];
+      }, DEVICES_PAGE_SIZE);
       setDevicesError("");
-      setDevicesLimitWarning((data || []).length >= DEVICES_PAGE_LIMIT);
-      await applyDevices(data || [], false, Date.now());
+      setDevicesLimitWarning(false);
+      await applyDevices(data, false, Date.now());
       return true;
     } catch (err) {
-      console.error(err);
+      console.error("[devices] Supabase:", err.message || err, err);
+      setDevicesError(err.message || "Không tải được danh sách thiết bị");
       await applyCachedDevices();
       return false;
     } finally {

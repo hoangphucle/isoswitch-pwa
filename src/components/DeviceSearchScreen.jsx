@@ -18,6 +18,7 @@ export default function DeviceSearchScreen({
   devicesCount = 0,
   devicesError = "",
   devicesLimitWarning = false,
+  catalogResultActive = false,
   devicesFromCache = false,
   devicesLastSyncedAt = null,
   devicesCacheWarning = false,
@@ -26,6 +27,8 @@ export default function DeviceSearchScreen({
   onSearch,
   onAddDevice,
   onRequireLogin,
+  catalog,
+  searchMode,
 }) {
   const lastSyncText = devicesLastSyncedAt
     ? new Date(devicesLastSyncedAt).toLocaleString("vi-VN", {
@@ -69,7 +72,7 @@ export default function DeviceSearchScreen({
         </div>
       )}
 
-      {devicesLimitWarning && (
+      {devicesLimitWarning && !catalogResultActive && (
         <div
           className="empty-state"
           style={{ color: "#b45309", marginBottom: 8 }}
@@ -91,6 +94,24 @@ export default function DeviceSearchScreen({
         </div>
       )}
 
+      {catalog?.error && catalog?.fromCache && (
+        <div className="empty-state" style={{ color: "#b45309", marginBottom: 8 }}>
+          Đang dùng catalog chuẩn hóa ngoại tuyến (đồng bộ lần cuối: {catalog.lastSyncedAt ? new Date(catalog.lastSyncedAt).toLocaleString("vi-VN") : "chưa có"}).
+        </div>
+      )}
+
+      {catalog?.error && !catalog?.fromCache && (
+        <div className="empty-state" style={{ color: "#b91c1c", marginBottom: 8 }}>
+          Không tải được catalog chuẩn hóa: {catalog.error}
+        </div>
+      )}
+
+      {catalog?.syncing && !catalog?.equipmentCount && (
+        <div className="empty-state" style={{ marginBottom: 8 }}>
+          Đang tải catalog chuẩn hóa…
+        </div>
+      )}
+
       {canAddDevice && (
         <button type="button" onClick={onAddDevice} style={addBtn}>
           ➕ Thêm thiết bị
@@ -103,12 +124,13 @@ export default function DeviceSearchScreen({
         )}
         {results.map((dev) => (
           <ResultCard
-            key={`${dev.mc}_${dev.kks}`}
+            key={`${dev._catalogType || "legacy"}_${dev.id || dev.mc}_${dev.kks}_${dev.cap}`}
             device={dev}
             highlight={highlight}
             type="device"
             user={user}
             onRequireLogin={onRequireLogin}
+            searchMode={searchMode}
           />
         ))}
       </div>

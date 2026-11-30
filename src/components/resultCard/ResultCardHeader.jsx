@@ -7,8 +7,8 @@ export default function ResultCardHeader({ type, device }) {
       <div>
         {type === "device" ? (
           <>
-            <div style={title}>⚙ {device.name_en || "UNKNOWN DEVICE"}</div>
-            <div style={subtitle}>{device.name_vi || "⚠ Chưa cập nhật"}</div>
+            <div style={title}>⚙ {device.name_en || device.name_vi || device.kks || "UNKNOWN DEVICE"}</div>
+            <div style={subtitle}>{device.name_vi || device.kks || "⚠ Chưa cập nhật"}</div>
           </>
         ) : (
           <>

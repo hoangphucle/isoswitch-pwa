@@ -5,6 +5,7 @@ import DetailInfoSection from "./resultCard/DetailInfoSection";
 import DeviceMetaSection from "./resultCard/DeviceMetaSection";
 import DeviceEditSection from "./resultCard/DeviceEditSection";
 import DeviceCommentsSection from "./resultCard/DeviceCommentsSection";
+import CatalogGraphSection from "./resultCard/CatalogGraphSection";
 import {
   fieldsDevice,
   fieldsCI,
@@ -20,6 +21,7 @@ export default function ResultCard({
   onBack,
   user,
   onRequireLogin = () => {},
+  searchMode,
 }) {
   const [successMessage, setSuccessMessage] = useState("");
   const isDevice = type === "device";
@@ -56,8 +58,9 @@ export default function ResultCard({
         highlight={highlight}
       />
 
-      <DetailInfoSection detailInfo={device.detail_info} />
+      {isDevice && <DetailInfoSection detailInfo={device.detail_info} />}
       <DeviceMetaSection device={device} />
+      <CatalogGraphSection device={device} searchMode={searchMode} />
 
       {isDevice && (
         <div style={editWrap}>

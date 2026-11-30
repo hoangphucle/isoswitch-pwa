@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import supabase from "../../lib/supabase";
 import { insertComment } from "../../services/deviceActions";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
@@ -8,14 +8,8 @@ import {
   saveCommentsCache,
 } from "../../utils/commentCache";
 import { commentBubble, textareaStyle, btnBlue } from "./styles";
-
-function matchesDevice(comment, device) {
-  const mc = (device.mc || "").toUpperCase().trim();
-  const kks = (device.kks || "").toUpperCase().trim();
-  if ((comment.device_mc || "").toUpperCase().trim() !== mc) return false;
-  if (!comment.device_kks) return true;
-  return (comment.device_kks || "").toUpperCase().trim() === kks;
-}
+import { matchesDeviceComment } from "../../utils/commentIdentity";
+import { createDeviceCommentsSubscription } from "../../utils/commentRealtime";
 
 export default function DeviceCommentsSection({
   device,
@@ -29,20 +23,29 @@ export default function DeviceCommentsSection({
   const [commentsFromCache, setCommentsFromCache] = useState(false);
   const [commentsLastSyncedAt, setCommentsLastSyncedAt] = useState(null);
   const isOnline = useOnlineStatus();
+  const channelSequenceRef = useRef(0);
 
-  function applyCachedComments(snapshot) {
+  const deviceMc = String(device?.mc || "").trim();
+  const deviceKks = String(device?.kks || "").trim();
+
+  const applyCachedComments = useCallback((snapshot) => {
     const cachedComments = snapshot?.comments || [];
-    setComments(cachedComments.filter((c) => matchesDevice(c, device)));
+    setComments(cachedComments.filter((c) =>
+      matchesDeviceComment(c, { mc: deviceMc, kks: deviceKks }),
+    ));
     setCommentsFromCache(true);
     setCommentsLastSyncedAt(snapshot?.updatedAt || null);
-  }
+  }, [deviceKks, deviceMc]);
 
-  async function loadComments() {
-    const mc = (device?.mc || "").trim();
-    if (!mc) return;
+  const loadComments = useCallback(async () => {
+    if (!deviceMc) return;
 
     if (!navigator.onLine) {
-      applyCachedComments(await loadCommentsCache(mc));
+      try {
+        applyCachedComments(await loadCommentsCache(deviceMc));
+      } catch (error) {
+        console.error("[comments cache]", error.message || error);
+      }
       return;
     }
 
@@ -50,55 +53,90 @@ export default function DeviceCommentsSection({
       const { data, error } = await supabase
         .from("device_comments")
         .select("*")
-        .eq("device_mc", mc)
+        .eq("device_mc", deviceMc)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
 
-      const snapshot = await saveCommentsCache(mc, data || []);
-      setComments((data || []).filter((c) => matchesDevice(c, device)));
+      const snapshot = await saveCommentsCache(deviceMc, data || []);
+      setComments((data || []).filter((c) =>
+        matchesDeviceComment(c, { mc: deviceMc, kks: deviceKks }),
+      ));
       setCommentsFromCache(false);
       setCommentsLastSyncedAt(snapshot?.updatedAt || Date.now());
     } catch (error) {
       console.error("[comments]", error.message || error);
-      applyCachedComments(await loadCommentsCache(mc));
+      try {
+        applyCachedComments(await loadCommentsCache(deviceMc));
+      } catch (cacheError) {
+        console.error("[comments cache]", cacheError.message || cacheError);
+      }
     }
-  }
+  }, [applyCachedComments, deviceKks, deviceMc]);
 
   useEffect(() => {
-    if (!device?.mc) {
+    if (!deviceMc) {
       setComments([]);
       setCommentsFromCache(false);
       setCommentsLastSyncedAt(null);
-      return;
+      return undefined;
     }
 
-    loadComments();
+    void loadComments();
+    return undefined;
+  }, [deviceMc, loadComments]);
 
-    const channel = supabase
-      .channel(`comments-${device.mc}-${device.kks || "x"}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "device_comments",
-          filter: `device_mc=eq.${device.mc}`,
-        },
-        async (payload) => {
-          const row = payload.new || payload.old;
-          await mergeCommentCache(device.mc, payload);
-          if (row && matchesDevice(row, device)) {
-            await loadComments();
+  useEffect(() => {
+    // Keep the list query/cache available for every card, but only open a
+    // Realtime channel while this card's comments are actually expanded.
+    // This prevents a search with many ResultCards from creating hundreds of
+    // subscriptions.
+    if (!deviceMc || !showComments) return undefined;
+
+    let active = true;
+    const channelName = `comments-${deviceMc}-${deviceKks || "x"}-${++channelSequenceRef.current}`;
+    try {
+      const cleanupSubscription = createDeviceCommentsSubscription({
+        supabase,
+        channelName,
+        deviceMc,
+        onPayload: async (payload) => {
+          if (!active) return;
+          try {
+            const row = payload.new || payload.old;
+            await mergeCommentCache(deviceMc, payload);
+            if (
+              active &&
+              row &&
+              matchesDeviceComment(row, { mc: deviceMc, kks: deviceKks })
+            ) {
+              await loadComments();
+            }
+          } catch (error) {
+            console.error("[comments realtime callback]", error.message || error);
           }
         },
-      )
-      .subscribe();
+        onStatus: (status, error) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("[comments realtime]", error?.message || status);
+        }
+        },
+      });
+
+      return () => {
+        active = false;
+        void Promise.resolve(cleanupSubscription()).catch((error) => {
+          console.error("[comments realtime cleanup]", error.message || error);
+        });
+      };
+    } catch (error) {
+      console.error("[comments realtime setup]", error.message || error);
+    }
 
     return () => {
-      supabase.removeChannel(channel);
+      active = false;
     };
-  }, [device?.mc, device?.kks]);
+  }, [deviceKks, deviceMc, loadComments, showComments]);
 
   async function handleAddComment() {
     if (!isOnline) {
@@ -119,6 +157,7 @@ export default function DeviceCommentsSection({
 
     const result = await insertComment({
       device_mc: device.mc,
+      device_kks: device.kks,
       comment: text,
       author: user.username,
     });
